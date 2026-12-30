@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -414,62 +415,89 @@ private fun money(value: Double, currency: String): String =
     NumberFormat.getNumberInstance(Locale.US).format(value) + " " + currency
 
 
+
 @Composable
 private fun ActivationScreen(onActivate: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxSize().background(Navy).padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    Modifier.size(76.dp).background(Emerald.copy(alpha = .18f), RoundedCornerShape(22.dp)),
-                    contentAlignment = Alignment.Center
-                ) { Text("CP", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold) }
+    var phoneTaps by remember { mutableIntStateOf(0) }
+    var showAdminLogin by remember { mutableStateOf(false) }
+    var adminCode by remember { mutableStateOf("") }
+    var adminError by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
+    var duration by remember { mutableStateOf("شهر") }
+    var generatedCode by remember { mutableStateOf("") }
+
+    if (isAdmin) {
+        Column(Modifier.fillMaxSize().background(Navy).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("لوحة إدارة التراخيص", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("إنشاء رمز اشتراك تجريبي", color = Ink, fontSize = 15.sp)
+            Text("مدة الاشتراك", color = Muted)
+            listOf("أسبوع", "شهر", "سنة", "مدى الحياة").forEach { option ->
+                OutlinedButton(onClick = { duration = option }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (duration == option) "✓ $option" else option, color = if (duration == option) Gold else Ink)
+                }
+            }
+            Button(onClick = {
+                generatedCode = "CP-" + java.util.UUID.randomUUID().toString().replace("-", "").take(10).uppercase()
+            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+                Text("إنشاء رمز جديد", color = Color.White)
+            }
+            if (generatedCode.isNotBlank()) {
+                Text("الرمز: $generatedCode", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("المدة المختارة: $duration", color = Ink)
+                Text("ملاحظة: هذا الرمز مولّد محليًا للعرض فقط، ولا يُفعّل أجهزة أخرى دون خادم تراخيص.", color = Muted, fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = { isAdmin = false }, modifier = Modifier.fillMaxWidth()) { Text("العودة", color = Ink) }
+        }
+        return
+    }
+
+    Box(Modifier.fillMaxSize().background(Navy).padding(24.dp), contentAlignment = Alignment.Center) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(76.dp).background(Emerald.copy(alpha = .18f), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                    Text("CP", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 Spacer(Modifier.height(18.dp))
                 Text("تفعيل كاشير برو", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text("أدخل رمز التشغيل للمتابعة", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it; error = false },
-                    label = { Text("رمز التشغيل") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Ink, unfocusedTextColor = Ink,
-                        focusedBorderColor = Emerald, unfocusedBorderColor = Muted,
-                        focusedLabelColor = Gold, unfocusedLabelColor = Muted,
-                        cursorColor = Gold
-                    )
-                )
+                OutlinedTextField(value = code, onValueChange = { code = it; error = false }, label = { Text("رمز التشغيل") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Ink, unfocusedTextColor = Ink, focusedBorderColor = Emerald, unfocusedBorderColor = Muted, focusedLabelColor = Gold, unfocusedLabelColor = Muted, cursorColor = Gold))
                 if (error) {
                     Spacer(Modifier.height(6.dp))
                     Text("يرجى إدخال رمز التشغيل أولاً", color = Color(0xFFFF8A80), fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        if (code.isBlank()) error = true else onActivate(code)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("تفعيل ومتابعة", color = Color.White, fontWeight = FontWeight.Bold) }
+                Button(onClick = { if (code.isBlank()) error = true else onActivate(code) }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald), shape = RoundedCornerShape(12.dp)) {
+                    Text("تفعيل ومتابعة", color = Color.White, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.height(14.dp))
                 Text("للحصول على رمز التشغيل تواصل معنا", color = Muted, fontSize = 12.sp)
-                Text("05378306760", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("05378306760", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                    modifier = Modifier.clickable {
+                        phoneTaps++
+                        if (phoneTaps >= 10) { phoneTaps = 0; showAdminLogin = true }
+                    }.padding(8.dp))
             }
         }
+    }
+    if (showAdminLogin) {
+        AlertDialog(onDismissRequest = { showAdminLogin = false; adminCode = ""; adminError = false },
+            title = { Text("دخول الإدارة") },
+            text = { Column {
+                Text("أدخل رمز المالك لفتح لوحة الإدارة")
+                OutlinedTextField(value = adminCode, onValueChange = { adminCode = it; adminError = false }, label = { Text("رمز المالك") }, singleLine = true)
+                if (adminError) Text("رمز المالك غير صحيح", color = Color.Red)
+            } },
+            confirmButton = { TextButton(onClick = {
+                if (adminCode == "DEV2026") { showAdminLogin = false; isAdmin = true; adminCode = "" }
+                else adminError = true
+            }) { Text("دخول") } },
+            dismissButton = { TextButton(onClick = { showAdminLogin = false }) { Text("إلغاء") } }
+        )
     }
 }
