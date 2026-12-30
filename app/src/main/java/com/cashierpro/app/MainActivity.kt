@@ -32,6 +32,7 @@ private val Muted = Color(0xFF9EADBF)
 
 data class Product(val name: String, val price: Double, val cost: Double, val stock: Int)
 data class Sale(val title: String, val total: Double, val paid: Double, val time: String)
+data class Customer(val name: String, val phone: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +59,13 @@ fun CashierProApp() {
             add(Sale(o.optString("title"), o.optDouble("total"), o.optDouble("paid"), o.optString("time")))
         }
     } }
+    val customers = remember { mutableStateListOf<Customer>().apply {
+        val arr = runCatching { JSONArray(prefs.getString("customers", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            add(Customer(o.optString("name"), o.optString("phone")))
+        }
+    } }
     var tab by remember { mutableStateOf("الرئيسية") }
     var shop by remember { mutableStateOf(prefs.getString("shop", "كاشير برو") ?: "كاشير برو") }
     var currency by remember { mutableStateOf(prefs.getString("currency", "ل.س") ?: "ل.س") }
@@ -73,16 +81,22 @@ fun CashierProApp() {
         prefs.edit().putString("sales", arr.toString()).apply()
     }
 
+    fun saveCustomers() {
+        val arr = JSONArray()
+        customers.forEach { c -> arr.put(JSONObject().put("name", c.name).put("phone", c.phone)) }
+        prefs.edit().putString("customers", arr.toString()).apply()
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, secondary = Gold, background = Navy, surface = Panel)) {
         Scaffold(
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Ink) {
-                    listOf("الرئيسية", "المبيعات", "المنتجات", "العملاء", "التقارير").forEach { item ->
+                    listOf("الرئيسية", "المبيعات", "المنتجات", "العملاء", "الديون", "التقارير").forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
                             onClick = { tab = item },
-                            icon = { Text(when (item) { "الرئيسية" -> "⌂"; "المبيعات" -> "＋"; "المنتجات" -> "▦"; "العملاء" -> "♙"; else -> "▤" }, fontSize = 19.sp) },
+                            icon = { Text(when (item) { "الرئيسية" -> "⌂"; "المبيعات" -> "＋"; "المنتجات" -> "▦"; "العملاء" -> "♙"; "الديون" -> "＄"; else -> "▤" }, fontSize = 19.sp) },
                             label = { Text(item, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Emerald.copy(alpha = .22f), unselectedIconColor = Muted, unselectedTextColor = Muted)
                         )
@@ -104,7 +118,8 @@ fun CashierProApp() {
                     "الرئيسية" -> Dashboard(products, sales, currency)
                     "المبيعات" -> SalesScreen(products, sales, currency, ::saveProducts, ::saveSales)
                     "المنتجات" -> ProductsScreen(products, currency, ::saveProducts)
-                    "العملاء" -> CustomersScreen()
+                    "العملاء" -> CustomersScreen(customers, ::saveCustomers)
+                    "الديون" -> DebtsScreen(sales, currency, ::saveSales)
                     "التقارير" -> ReportsScreen(sales, currency)
                     else -> Dashboard(products, sales, currency)
                 }
@@ -230,18 +245,83 @@ private fun ProductsScreen(products: MutableList<Product>, currency: String, sav
 }
 
 @Composable
-private fun CustomersScreen() {
+private fun CustomersScreen(customers: MutableList<Customer>, save: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var customers by remember { mutableStateOf(listOf<Pair<String, String>>()) }
-    Text("العملاء", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Text("إدارة العملاء", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(10.dp))
     Field("اسم العميل", name) { name = it }
     Field("رقم الهاتف", phone) { phone = it }
-    Button(onClick = { if (name.isNotBlank()) { customers = customers + (name.trim() to phone.trim()); name = ""; phone = "" } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text("إضافة عميل") }
+    Button(onClick = {
+        if (name.isNotBlank()) {
+            customers.add(Customer(name.trim(), phone.trim()))
+            save()
+            name = ""; phone = ""
+        }
+    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text("حفظ العميل") }
     Spacer(Modifier.height(12.dp))
+    Text("عدد العملاء: ${customers.size}", color = Ink, fontWeight = FontWeight.Bold)
     if (customers.isEmpty()) EmptyState("قائمة العملاء فارغة", "أضف بيانات عملائك للبدء")
-    else LazyColumn { items(customers) { c -> Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Panel)) { Column(Modifier.padding(12.dp)) { Text(c.first, color = Ink); Text(c.second, color = Muted, fontSize = 12.sp) } } } }
+    else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(customers) { c ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(c.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(c.phone.ifBlank { "لا يوجد رقم هاتف" }, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebtsScreen(sales: MutableList<Sale>, currency: String, save: () -> Unit) {
+    var selected by remember { mutableStateOf(-1) }
+    var payment by remember { mutableStateOf("") }
+    val debts = sales.withIndex().filter { it.value.total - it.value.paid > 0.009 }
+    val outstanding = debts.sumOf { (it.value.total - it.value.paid).coerceAtLeast(0.0) }
+    Text("إدارة الديون", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    StatCard("إجمالي المبالغ المتبقية", money(outstanding, currency), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    if (debts.isEmpty()) EmptyState("لا توجد ديون مستحقة", "كل الفواتير مسددة حاليًا")
+    else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(debts) { entry ->
+            val sale = entry.value
+            val remaining = (sale.total - sale.paid).coerceAtLeast(0.0)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text(sale.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("التاريخ: ${sale.time}", color = Muted, fontSize = 11.sp)
+                    Text("المتبقي: ${money(remaining, currency)}", color = Gold, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { selected = entry.index; payment = "" }) { Text("تسجيل دفعة", color = Emerald) }
+                }
+            }
+        }
+    }
+    if (selected >= 0) {
+        AlertDialog(
+            onDismissRequest = { selected = -1 },
+            title = { Text("تسجيل دفعة مالية") },
+            text = { Column {
+                Text("المتبقي: ${money((sales[selected].total - sales[selected].paid).coerceAtLeast(0.0), currency)}")
+                Field("مبلغ الدفعة", payment) { payment = it }
+            } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val amount = payment.toDoubleOrNull()
+                    if (amount != null && amount > 0) {
+                        val old = sales[selected]
+                        val remaining = (old.total - old.paid).coerceAtLeast(0.0)
+                        sales[selected] = old.copy(paid = old.paid + amount.coerceAtMost(remaining))
+                        save()
+                        selected = -1
+                    }
+                }) { Text("حفظ الدفعة") }
+            },
+            dismissButton = { TextButton(onClick = { selected = -1 }) { Text("إلغاء") } }
+        )
+    }
 }
 
 @Composable
