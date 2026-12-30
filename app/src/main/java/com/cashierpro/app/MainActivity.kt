@@ -92,11 +92,11 @@ fun CashierProApp() {
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Ink) {
-                    listOf("الرئيسية", "المبيعات", "المنتجات", "العملاء", "الديون", "التقارير").forEach { item ->
+                    listOf("الرئيسية", "المبيعات", "المنتجات", "العملاء", "الديون", "التقارير", "الإعدادات").forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
                             onClick = { tab = item },
-                            icon = { Text(when (item) { "الرئيسية" -> "⌂"; "المبيعات" -> "＋"; "المنتجات" -> "▦"; "العملاء" -> "♙"; "الديون" -> "＄"; else -> "▤" }, fontSize = 19.sp) },
+                            icon = { Text(when (item) { "الرئيسية" -> "⌂"; "المبيعات" -> "＋"; "المنتجات" -> "▦"; "العملاء" -> "♙"; "الديون" -> "＄"; "الإعدادات" -> "⚙"; else -> "▤" }, fontSize = 19.sp) },
                             label = { Text(item, fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Emerald.copy(alpha = .22f), unselectedIconColor = Muted, unselectedTextColor = Muted)
                         )
@@ -121,6 +121,11 @@ fun CashierProApp() {
                     "العملاء" -> CustomersScreen(customers, ::saveCustomers)
                     "الديون" -> DebtsScreen(sales, currency, ::saveSales)
                     "التقارير" -> ReportsScreen(sales, currency)
+                    "الإعدادات" -> SettingsScreen(shop, currency) { newShop, newCurrency ->
+                        shop = newShop
+                        currency = newCurrency
+                        prefs.edit().putString("shop", newShop).putString("currency", newCurrency).apply()
+                    }
                     else -> Dashboard(products, sales, currency)
                 }
             }
@@ -330,6 +335,30 @@ private fun DebtsScreen(sales: MutableList<Sale>, currency: String, save: () -> 
             },
             dismissButton = { TextButton(onClick = { selected = -1 }) { Text("إلغاء") } }
         )
+    }
+}
+
+@Composable
+private fun SettingsScreen(shopName: String, currencyName: String, onSave: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(shopName) }
+    var currency by remember { mutableStateOf(currencyName) }
+    Text("إعدادات المحل", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    Field("اسم المحل", name) { name = it }
+    Field("رمز العملة (مثال: ل.س أو ر.س أو $)", currency) { currency = it }
+    Button(
+        onClick = { if (name.isNotBlank() && currency.isNotBlank()) onSave(name.trim(), currency.trim()) },
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+        shape = RoundedCornerShape(12.dp)
+    ) { Text("حفظ الإعدادات", color = Color.White, fontWeight = FontWeight.Bold) }
+    Spacer(Modifier.height(16.dp))
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("معلومات الدعم", color = Gold, fontWeight = FontWeight.Bold)
+            Text("الهاتف: 05378306760", color = Ink, modifier = Modifier.padding(top = 6.dp))
+            Text("البريد الاحتياطي: amnebbben77710@gmail.com", color = Muted, fontSize = 12.sp)
+        }
     }
 }
 
