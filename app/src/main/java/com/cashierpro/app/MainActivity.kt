@@ -345,7 +345,7 @@ private fun SettingsScreen(shopName: String, currencyName: String, onSave: (Stri
     Text("إعدادات المحل", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Field("اسم المحل", name) { name = it }
-    Field("رمز العملة (مثال: ل.س أو ر.س أو $)", currency) { currency = it }
+    Field("رمز العملة (مثال: ل.س أو ر.س أو \\$)", currency) { currency = it }
     Button(
         onClick = { if (name.isNotBlank() && currency.isNotBlank()) onSave(name.trim(), currency.trim()) },
         modifier = Modifier.fillMaxWidth(),
