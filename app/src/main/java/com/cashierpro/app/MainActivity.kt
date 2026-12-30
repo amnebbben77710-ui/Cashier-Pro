@@ -143,7 +143,16 @@ private fun Dashboard(products: List<Product>, sales: List<Sale>, currency: Stri
         StatCard("الديون المتبقية", money((total - paid).coerceAtLeast(0.0), currency), Modifier.weight(1f))
         StatCard("عدد المنتجات", products.size.toString(), Modifier.weight(1f))
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(18.dp))
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text("الدعم والمساعدة", color = Gold, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text("الهاتف: 05378306760", color = Ink, fontSize = 13.sp)
+            Text("البريد الاحتياطي: amnebbben77710@gmail.com", color = Muted, fontSize = 12.sp)
+        }
+    }
+    Spacer(Modifier.height(18.dp))
     Text("آخر الفواتير", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
     if (sales.isEmpty()) EmptyState("لا توجد فواتير بعد", "ابدأ بإضافة عملية بيع من قسم المبيعات")
