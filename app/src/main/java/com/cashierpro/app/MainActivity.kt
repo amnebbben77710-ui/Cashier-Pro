@@ -66,6 +66,7 @@ fun CashierProApp() {
             add(Customer(o.optString("name"), o.optString("phone")))
         }
     } }
+    var activated by remember { mutableStateOf(prefs.getBoolean("activation_completed", false)) }
     var tab by remember { mutableStateOf("الرئيسية") }
     var shop by remember { mutableStateOf(prefs.getString("shop", "كاشير برو") ?: "كاشير برو") }
     var currency by remember { mutableStateOf(prefs.getString("currency", "ل.س") ?: "ل.س") }
@@ -88,7 +89,12 @@ fun CashierProApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, secondary = Gold, background = Navy, surface = Panel)) {
-        Scaffold(
+        if (!activated) {
+            ActivationScreen { enteredCode ->
+                prefs.edit().putString("activation_code", enteredCode.trim()).putBoolean("activation_completed", true).apply()
+                activated = true
+            }
+        } else Scaffold(
             containerColor = Navy,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Ink) {
@@ -406,3 +412,64 @@ private fun EmptyState(title: String, subtitle: String) {
 
 private fun money(value: Double, currency: String): String =
     NumberFormat.getNumberInstance(Locale.US).format(value) + " " + currency
+
+
+@Composable
+private fun ActivationScreen(onActivate: (String) -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().background(Navy).padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier.size(76.dp).background(Emerald.copy(alpha = .18f), RoundedCornerShape(22.dp)),
+                    contentAlignment = Alignment.Center
+                ) { Text("CP", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold) }
+                Spacer(Modifier.height(18.dp))
+                Text("تفعيل كاشير برو", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("أدخل رمز التشغيل للمتابعة", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(18.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it; error = false },
+                    label = { Text("رمز التشغيل") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Ink, unfocusedTextColor = Ink,
+                        focusedBorderColor = Emerald, unfocusedBorderColor = Muted,
+                        focusedLabelColor = Gold, unfocusedLabelColor = Muted,
+                        cursorColor = Gold
+                    )
+                )
+                if (error) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("يرجى إدخال رمز التشغيل أولاً", color = Color(0xFFFF8A80), fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        if (code.isBlank()) error = true else onActivate(code)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("تفعيل ومتابعة", color = Color.White, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(14.dp))
+                Text("للحصول على رمز التشغيل تواصل معنا", color = Muted, fontSize = 12.sp)
+                Text("05378306760", color = Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+        }
+    }
+}
