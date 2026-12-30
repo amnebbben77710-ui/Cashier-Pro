@@ -1,0 +1,290 @@
+package com.cashierpro.app
+
+import android.os.Bundle
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Locale
+
+private val Navy = Color(0xFF101B2D)
+private val Panel = Color(0xFF1B2A40)
+private val Emerald = Color(0xFF16A085)
+private val Gold = Color(0xFFE2B65D)
+private val Ink = Color(0xFFF4F7FB)
+private val Muted = Color(0xFF9EADBF)
+
+data class Product(val name: String, val price: Double, val cost: Double, val stock: Int)
+data class Sale(val title: String, val total: Double, val paid: Double, val time: String)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { CashierProApp() }
+    }
+}
+
+@Composable
+fun CashierProApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("cashier_pro_data", Context.MODE_PRIVATE) }
+    val products = remember { mutableStateListOf<Product>().apply {
+        val arr = runCatching { JSONArray(prefs.getString("products", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            add(Product(o.optString("name"), o.optDouble("price"), o.optDouble("cost"), o.optInt("stock")))
+        }
+    } }
+    val sales = remember { mutableStateListOf<Sale>().apply {
+        val arr = runCatching { JSONArray(prefs.getString("sales", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            add(Sale(o.optString("title"), o.optDouble("total"), o.optDouble("paid"), o.optString("time")))
+        }
+    } }
+    var tab by remember { mutableStateOf("الرئيسية") }
+    var shop by remember { mutableStateOf(prefs.getString("shop", "كاشير برو") ?: "كاشير برو") }
+    var currency by remember { mutableStateOf(prefs.getString("currency", "ل.س") ?: "ل.س") }
+
+    fun saveProducts() {
+        val arr = JSONArray()
+        products.forEach { p -> arr.put(JSONObject().put("name", p.name).put("price", p.price).put("cost", p.cost).put("stock", p.stock)) }
+        prefs.edit().putString("products", arr.toString()).apply()
+    }
+    fun saveSales() {
+        val arr = JSONArray()
+        sales.forEach { s -> arr.put(JSONObject().put("title", s.title).put("total", s.total).put("paid", s.paid).put("time", s.time)) }
+        prefs.edit().putString("sales", arr.toString()).apply()
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Emerald, secondary = Gold, background = Navy, surface = Panel)) {
+        Scaffold(
+            containerColor = Navy,
+            bottomBar = {
+                NavigationBar(containerColor = Panel, contentColor = Ink) {
+                    listOf("الرئيسية", "المبيعات", "المنتجات", "العملاء", "التقارير").forEach { item ->
+                        NavigationBarItem(
+                            selected = tab == item,
+                            onClick = { tab = item },
+                            icon = { Text(when (item) { "الرئيسية" -> "⌂"; "المبيعات" -> "＋"; "المنتجات" -> "▦"; "العملاء" -> "♙"; else -> "▤" }, fontSize = 19.sp) },
+                            label = { Text(item, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold, selectedTextColor = Gold, indicatorColor = Emerald.copy(alpha = .22f), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(shop, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("نظام إدارة المبيعات والمخزون", color = Muted, fontSize = 12.sp)
+                    }
+                    Box(Modifier.background(Emerald.copy(alpha = .18f), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                        Text("CP", color = Gold, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                when (tab) {
+                    "الرئيسية" -> Dashboard(products, sales, currency)
+                    "المبيعات" -> SalesScreen(products, sales, currency, ::saveProducts, ::saveSales)
+                    "المنتجات" -> ProductsScreen(products, currency, ::saveProducts)
+                    "العملاء" -> CustomersScreen()
+                    "التقارير" -> ReportsScreen(sales, currency)
+                    else -> Dashboard(products, sales, currency)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dashboard(products: List<Product>, sales: List<Sale>, currency: String) {
+    val total = sales.sumOf { it.total }
+    val paid = sales.sumOf { it.paid }
+    Text("ملخص النشاط", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatCard("إجمالي المبيعات", money(total, currency), Modifier.weight(1f))
+        StatCard("المبالغ المستلمة", money(paid, currency), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatCard("الديون المتبقية", money((total - paid).coerceAtLeast(0.0), currency), Modifier.weight(1f))
+        StatCard("عدد المنتجات", products.size.toString(), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(20.dp))
+    Text("آخر الفواتير", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    if (sales.isEmpty()) EmptyState("لا توجد فواتير بعد", "ابدأ بإضافة عملية بيع من قسم المبيعات")
+    else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(sales.takeLast(8).reversed()) { sale ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text(sale.title, color = Ink, fontWeight = FontWeight.SemiBold); Text(sale.time, color = Muted, fontSize = 11.sp) }
+                    Column(horizontalAlignment = Alignment.End) { Text(money(sale.total, currency), color = Gold, fontWeight = FontWeight.Bold); Text("مدفوع: " + money(sale.paid, currency), color = Muted, fontSize = 11.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(value, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SalesScreen(products: MutableList<Product>, sales: MutableList<Sale>, currency: String, saveProducts: () -> Unit, saveSales: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var paid by remember { mutableStateOf("") }
+    Text("إنشاء فاتورة بيع", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    Field("اسم المنتج أو وصف البيع", title) { title = it }
+    Field("إجمالي الفاتورة", amount) { amount = it }
+    Field("المبلغ المدفوع", paid) { paid = it }
+    Button(
+        onClick = {
+            val total = amount.toDoubleOrNull()
+            val p = paid.toDoubleOrNull() ?: 0.0
+            if (title.isNotBlank() && total != null && total > 0 && p >= 0) {
+                val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date())
+                sales.add(Sale(title.trim(), total, p.coerceAtMost(total), now))
+                saveSales()
+                title = ""; amount = ""; paid = ""
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+        shape = RoundedCornerShape(12.dp)
+    ) { Text("حفظ الفاتورة", color = Color.White, fontWeight = FontWeight.Bold) }
+    Spacer(Modifier.height(12.dp))
+    Text("ملاحظة: هذه النسخة الأولية تسجل الفواتير يدويًا؛ ربطها بالمخزون والباركود قيد التطوير.", color = Muted, fontSize = 11.sp)
+    Spacer(Modifier.height(16.dp))
+    Text("الفواتير المسجلة: ${sales.size}", color = Ink, fontWeight = FontWeight.Bold)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(sales.reversed()) { s ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(s.title, color = Ink); Text(money(s.total, currency), color = Gold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductsScreen(products: MutableList<Product>, currency: String, save: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var cost by remember { mutableStateOf("") }
+    var stock by remember { mutableStateOf("") }
+    Text("إدارة المنتجات", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    Field("اسم المنتج", name) { name = it }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Field("سعر البيع", price, Modifier.weight(1f)) { price = it }
+        Field("سعر الشراء", cost, Modifier.weight(1f)) { cost = it }
+    }
+    Field("الكمية بالمخزون", stock) { stock = it }
+    Button(onClick = {
+        val p = price.toDoubleOrNull(); val c = cost.toDoubleOrNull() ?: 0.0; val q = stock.toIntOrNull()
+        if (name.isNotBlank() && p != null && p >= 0 && q != null && q >= 0) {
+            products.add(Product(name.trim(), p, c, q)); save()
+            name = ""; price = ""; cost = ""; stock = ""
+        }
+    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text("إضافة المنتج") }
+    Spacer(Modifier.height(14.dp))
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(products.reversed()) { product ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text(product.name, color = Ink, fontWeight = FontWeight.SemiBold); Text("الكمية: ${product.stock}", color = Muted, fontSize = 12.sp) }
+                    Text(money(product.price, currency), color = Gold, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomersScreen() {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var customers by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    Text("العملاء", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    Field("اسم العميل", name) { name = it }
+    Field("رقم الهاتف", phone) { phone = it }
+    Button(onClick = { if (name.isNotBlank()) { customers = customers + (name.trim() to phone.trim()); name = ""; phone = "" } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text("إضافة عميل") }
+    Spacer(Modifier.height(12.dp))
+    if (customers.isEmpty()) EmptyState("قائمة العملاء فارغة", "أضف بيانات عملائك للبدء")
+    else LazyColumn { items(customers) { c -> Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Panel)) { Column(Modifier.padding(12.dp)) { Text(c.first, color = Ink); Text(c.second, color = Muted, fontSize = 12.sp) } } } }
+}
+
+@Composable
+private fun ReportsScreen(sales: List<Sale>, currency: String) {
+    val total = sales.sumOf { it.total }
+    val received = sales.sumOf { it.paid }
+    Text("التقارير المالية", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    StatCard("عدد الفواتير", sales.size.toString(), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    StatCard("إجمالي المبيعات", money(total, currency), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    StatCard("إجمالي المقبوضات", money(received, currency), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    StatCard("الرصيد الآجل", money((total - received).coerceAtLeast(0.0), currency), Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    Text("الأرقام المعروضة مبنية على الفواتير المسجلة في هذا الجهاز.", color = Muted, fontSize = 11.sp)
+}
+
+@Composable
+private fun Field(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) },
+        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp),
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Ink, unfocusedTextColor = Ink,
+            focusedBorderColor = Emerald, unfocusedBorderColor = Muted.copy(alpha = .5f),
+            focusedLabelColor = Gold, unfocusedLabelColor = Muted,
+            cursorColor = Gold
+        )
+    )
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 35.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = Ink, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+private fun money(value: Double, currency: String): String =
+    NumberFormat.getNumberInstance(Locale.US).format(value) + " " + currency
